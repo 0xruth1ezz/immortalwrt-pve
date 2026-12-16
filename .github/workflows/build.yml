@@ -11,12 +11,26 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Verify Nikki v1.27.0 for OpenWrt 24.10
+      - name: Resolve latest stable ImmortalWrt and Nikki
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          curl -fL --retry 3 -o nikki.tar.gz https://github.com/nikkinikki-org/OpenWrt-nikki/releases/download/v1.27.0/nikki_x86_64-openwrt-24.10.tar.gz
-          echo 'a52197cb6d7a295887d341a0828b1827d811fece32b510faf49d10d25dc0c776  nikki.tar.gz' | sha256sum -c -
+          set -o pipefail
+          version=$(curl -fsSL --retry 3 https://downloads.immortalwrt.org/releases/ |
+            grep -oP 'href="\K[0-9]+\.[0-9]+\.[0-9]+(?=/")' | sort -V | tail -1)
+          gh api repos/nikkinikki-org/OpenWrt-nikki/releases/latest > release.json
+          tag=$(jq -er '.tag_name' release.json)
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          asset="nikki_x86_64-openwrt-${version%.*}.tar.gz"
+          digest=$(jq -er --arg name "$asset" '.assets[] | select(.name == $name) | .digest' release.json)
+          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+          echo "ImmortalWrt $version / Nikki $tag"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "NIKKI=$tag" >> "$GITHUB_ENV"
+          curl -fL --retry 3 -o nikki.tar.gz "https://github.com/nikkinikki-org/OpenWrt-nikki/releases/download/$tag/$asset"
+          echo "${digest#sha256:}  nikki.tar.gz" | sha256sum -c -
           mkdir packages
-          tar -xzf nikki.tar.gz -C packages --wildcards './mihomo-meta_*.ipk' './nikki_*.ipk' './luci-app-nikki_*.ipk' './luci-i18n-nikki-zh-cn_*.ipk'
+          tar -xzf nikki.tar.gz -C packages --wildcards './mihomo-meta-*.apk' './nikki-*.apk' './luci-app-nikki-*.apk' './luci-i18n-nikki-zh-cn-*.apk'
           ls packages
       - name: Build single-NIC BIOS image
         run: |
@@ -25,8 +39,8 @@ jobs:
             -v "$PWD/files:/home/build/immortalwrt/files" \
             -v "$PWD/packages:/home/build/immortalwrt/packages" \
             -v "$PWD/x86-64/imm.config:/home/build/immortalwrt/.config" \
-            -v "$PWD/x86-64/build24.sh:/home/build/immortalwrt/build.sh:ro" \
-            immortalwrt/imagebuilder:x86-64-openwrt-24.10.7 /bin/bash /home/build/immortalwrt/build.sh
+            -v "$PWD/x86-64/build25.sh:/home/build/immortalwrt/build.sh:ro" \
+            "immortalwrt/imagebuilder:x86-64-openwrt-$VERSION" /bin/bash /home/build/immortalwrt/build.sh
       - name: Check and release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -36,13 +50,14 @@ jobs:
             grep "^$pkg - " *.manifest
           done
           # OpenWrt appends sysupgrade metadata after the gzip stream.
-          image=$(echo *-squashfs-combined.img.gz)
+          image="immortalwrt-$VERSION-x86-64-generic-squashfs-combined.img.gz"
+          grep -F "luci-app-nikki - ${NIKKI#v}-" *.manifest
           gzip -t "$image" || {
             test "$?" = 2
             test "$(tail -c 16 "$image" | head -c 4)" = FWx0
           }
           sha256sum "$image" > "$RUNNER_TEMP/SHA256SUMS"
-          gh release create "24.10.7-${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}" --target "$GITHUB_SHA" \
-            --title "ImmortalWrt 24.10.7 · x86-64 · Nikki 1.27.0" \
+          gh release create "$VERSION-${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}" --target "$GITHUB_SHA" \
+            --title "ImmortalWrt $VERSION · x86-64 · Nikki $NIKKI" \
             --notes "SeaBIOS / VirtIO. LAN starts disabled. Use the serial console to set a password and configure LAN before connecting." \
             "$image" "$RUNNER_TEMP/SHA256SUMS"

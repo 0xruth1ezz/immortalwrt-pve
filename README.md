@@ -1,6 +1,6 @@
 # ImmortalWrt x86-64 旁路由
 
-适用于 Proxmox VE 的单网口虚拟机。基于 [wukongdaily/ImmortalWrt-ImageBuilder](https://github.com/wukongdaily/ImmortalWrt-ImageBuilder/tree/c076b2fd36377c6f6a3da13814ab821df8598a30) 的 x86-64 配置、构建脚本和工作流改编，使用 ImmortalWrt 24.10.7 和 [Nikki v1.27.0](https://github.com/nikkinikki-org/OpenWrt-nikki/releases/tag/v1.27.0)，含 Mihomo、LuCI 和简体中文翻译。
+适用于 Proxmox VE 的单网口虚拟机。基于 [wukongdaily/ImmortalWrt-ImageBuilder](https://github.com/wukongdaily/ImmortalWrt-ImageBuilder/tree/c076b2fd36377c6f6a3da13814ab821df8598a30) 的 x86-64 配置、构建脚本和工作流改编，每次构建自动选择 [ImmortalWrt](https://downloads.immortalwrt.org/releases/) 和 [Nikki](https://github.com/nikkinikki-org/OpenWrt-nikki/releases/latest) 的最新稳定版。缺少匹配的 x86_64 APK 或校验值时会终止发布。镜像，含 Mihomo、LuCI 和简体中文翻译。
 
 从 [Releases](https://github.com/0xruth1ezz/immortalwrt-pve/releases) 下载压缩镜像，用 `sha256sum -c SHA256SUMS` 校验后解压。使用 SeaBIOS、VirtIO 磁盘、一个 VirtIO 网口和串口控制台 `serial0`。根分区为 2 GiB，采用 SquashFS 加可写覆盖层。
 
