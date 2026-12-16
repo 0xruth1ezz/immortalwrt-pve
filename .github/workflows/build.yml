@@ -41,8 +41,8 @@ jobs:
             test "$?" = 2
             test "$(tail -c 16 "$image" | head -c 4)" = FWx0
           }
-          sha256sum *-squashfs-combined.img.gz > SHA256SUMS
+          sha256sum "$image" > "$RUNNER_TEMP/SHA256SUMS"
           gh release create "24.10.7-${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}" --target "$GITHUB_SHA" \
             --title "ImmortalWrt 24.10.7 · x86-64 · Nikki 1.27.0" \
             --notes "SeaBIOS / VirtIO. LAN starts disabled. Use the serial console to set a password and configure LAN before connecting." \
-            *-squashfs-combined.img.gz SHA256SUMS
+            "$image" "$RUNNER_TEMP/SHA256SUMS"
