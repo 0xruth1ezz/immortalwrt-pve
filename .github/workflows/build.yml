@@ -1,0 +1,43 @@
+name: ImmortalWrt x86-64
+on: workflow_dispatch
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Verify Nikki v1.27.0 for OpenWrt 24.10
+        run: |
+          curl -fL --retry 3 -o nikki.tar.gz https://github.com/nikkinikki-org/OpenWrt-nikki/releases/download/v1.27.0/nikki_x86_64-openwrt-24.10.tar.gz
+          echo 'a52197cb6d7a295887d341a0828b1827d811fece32b510faf49d10d25dc0c776  nikki.tar.gz' | sha256sum -c -
+          mkdir packages
+          tar -xzf nikki.tar.gz -C packages --wildcards './mihomo-meta_*.ipk' './nikki_*.ipk' './luci-app-nikki_*.ipk' './luci-i18n-nikki-zh-cn_*.ipk'
+          ls packages
+      - name: Build single-NIC BIOS image
+        run: |
+          docker run --rm --user root \
+            -v "$PWD/bin:/home/build/immortalwrt/bin" \
+            -v "$PWD/files:/home/build/immortalwrt/files" \
+            -v "$PWD/packages:/home/build/immortalwrt/packages" \
+            -v "$PWD/x86-64/imm.config:/home/build/immortalwrt/.config" \
+            -v "$PWD/x86-64/build24.sh:/home/build/immortalwrt/build.sh:ro" \
+            immortalwrt/imagebuilder:x86-64-openwrt-24.10.7 /bin/bash /home/build/immortalwrt/build.sh
+      - name: Check and release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd bin/targets/x86/64
+          for pkg in nikki mihomo-meta luci-app-nikki luci-i18n-nikki-zh-cn firewall4 kmod-nft-tproxy; do
+            grep "^$pkg - " *.manifest
+          done
+          gzip -t *-squashfs-combined.img.gz
+          sha256sum *-squashfs-combined.img.gz > SHA256SUMS
+          gh release create "24.10.7-${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}" --target "$GITHUB_SHA" \
+            --title "ImmortalWrt 24.10.7 · x86-64 · Nikki 1.27.0" \
+            --notes "SeaBIOS / VirtIO. LAN starts disabled. Use the serial console to set a password and configure LAN before connecting." \
+            *-squashfs-combined.img.gz SHA256SUMS
