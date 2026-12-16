@@ -35,7 +35,12 @@ jobs:
           for pkg in nikki mihomo-meta luci-app-nikki luci-i18n-nikki-zh-cn firewall4 kmod-nft-tproxy; do
             grep "^$pkg - " *.manifest
           done
-          gzip -t *-squashfs-combined.img.gz
+          # OpenWrt appends sysupgrade metadata after the gzip stream.
+          image=$(echo *-squashfs-combined.img.gz)
+          gzip -t "$image" || {
+            test "$?" = 2
+            test "$(tail -c 16 "$image" | head -c 4)" = FWx0
+          }
           sha256sum *-squashfs-combined.img.gz > SHA256SUMS
           gh release create "24.10.7-${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}" --target "$GITHUB_SHA" \
             --title "ImmortalWrt 24.10.7 · x86-64 · Nikki 1.27.0" \
